@@ -32,10 +32,22 @@ _: {
       # Order 150: after the agent-shell guard, before everything that could
       # write to the console. p10k.zsh was generated with instant_prompt=verbose
       # but nothing ever sourced the cache, so the feature was inert.
-      programs.zsh.initContent = lib.mkOrder 150 ''
-        if [[ -r "${hmConfig.xdg.cacheHome}/p10k-instant-prompt-''${(%):-%n}.zsh" ]]; then
-          source "${hmConfig.xdg.cacheHome}/p10k-instant-prompt-''${(%):-%n}.zsh"
-        fi
-      '';
+      programs.zsh.initContent = lib.mkMerge [
+        # Order 140: a shell opened in a direnv directory loads its .envrc
+        # here, before the instant prompt, so what it prints (devenv's
+        # progress, say) doesn't trip p10k's console-output warning. The
+        # hook at order 1000 handles every later cd. p10k's documented
+        # direnv pattern.
+        (lib.mkIf hmConfig.programs.direnv.enable (
+          lib.mkOrder 140 ''
+            emulate zsh -c "$(${lib.getExe hmConfig.programs.direnv.package} export zsh)"
+          ''
+        ))
+        (lib.mkOrder 150 ''
+          if [[ -r "${hmConfig.xdg.cacheHome}/p10k-instant-prompt-''${(%):-%n}.zsh" ]]; then
+            source "${hmConfig.xdg.cacheHome}/p10k-instant-prompt-''${(%):-%n}.zsh"
+          fi
+        '')
+      ];
     };
 }

@@ -6,6 +6,7 @@
 # initContent, so that this table stays authoritative.
 #
 #   100   agent-shell guard      must precede everything, including any output
+#   140   direnv export          loads a starting dir's .envrc before 150 (prompt.nix)
 #   150   p10k instant prompt    must precede any output or stdin read (prompt.nix)
 #   500   zsh-defer              mkBefore; everything else defers through it
 #   ~550  fpath then compinit    completionInit; fpath MUST precede compinit
