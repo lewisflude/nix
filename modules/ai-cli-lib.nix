@@ -214,8 +214,9 @@ let
   # relevant `del(...)` filter in modules/codex.nix's codexConfigCleanup.
   #
   # Do not "fix" this by switching to programs.<x>.settings. Files the app does
-  # NOT write — Codex skills, <name>.config.toml profiles — SHOULD use the
-  # upstream options; only app-written files belong here.
+  # NOT write — Codex skills — SHOULD use the upstream options; only app-written
+  # files belong here. Codex's <name>.config.toml profiles ARE app-written: it
+  # persists hook trust to the active profile.
   mkJsonMergeActivation =
     pkgs:
     {

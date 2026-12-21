@@ -65,6 +65,18 @@ in
           # github-runner on Darwin ships a sandbox profile, which Nix only
           # permits when sandboxing is relaxed.
           sandbox = "relaxed";
+          # Laptop: small shared APFS disk and often a weak connection.
+          # Don't pin every rooted derivation's build inputs (direnv shells
+          # otherwise drag whole toolchains past GC), and let Nix GC on its
+          # own mid-build when free space drops below 5 GiB.
+          keep-outputs = false;
+          keep-derivations = false;
+          min-free = 5 * 1024 * 1024 * 1024;
+          max-free = 20 * 1024 * 1024 * 1024;
+          max-substitution-jobs = 8;
+          http-connections = 16;
+          connect-timeout = 15;
+          download-attempts = 10;
         };
       };
 

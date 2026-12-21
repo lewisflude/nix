@@ -231,7 +231,13 @@ in
       home.sessionVariables = {
         # Left in place deliberately: nix-darwin and the nix-daemon set this on
         # their own hosts, but removing it risks silent TLS breakage elsewhere.
-        NIX_SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+        #
+        # Both point at the system's stable path, which NixOS and nix-darwin
+        # each maintain, never a store path: a long-running app (Claude.app,
+        # its Claude Code shells) keeps the value it started with, and after a
+        # garbage collection a store path names a file that no longer exists,
+        # so curl, gh and OpenSSL fail with "unknown authority".
+        NIX_SSL_CERT_FILE = "/etc/ssl/certs/ca-certificates.crt";
         # NIX_SSL_CERT_FILE is Nix-specific. OpenSSL and Python's `ssl` read
         # SSL_CERT_FILE, and uv's standalone CPython otherwise resolves its
         # default CA path to /etc/ssl/cert.pem, which does not exist on NixOS —
@@ -240,7 +246,7 @@ in
         # CERTIFICATE_VERIFY_FAILED. The uvx MCP wrappers set this themselves
         # via aiCli.uvxEnv, since they are launched outside this shell; this
         # covers everything else that runs from an interactive session.
-        SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+        SSL_CERT_FILE = "/etc/ssl/certs/ca-certificates.crt";
         EDITOR = "hx";
         VISUAL = "hx";
         COLORTERM = "truecolor";

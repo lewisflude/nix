@@ -8,7 +8,7 @@ _: {
     {
       programs.npm = {
         enable = true;
-        package = pkgs.nodejs_24;
+        package = pkgs.nodejs_26;
         # Redirect `npm install -g` away from the read-only Nix store.
         settings.prefix = "${config.home.homeDirectory}/.npm-global";
       };

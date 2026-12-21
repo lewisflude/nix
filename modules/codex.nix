@@ -89,9 +89,10 @@ in
         ''
         + builtins.readFile ../pkgs/prompts/organize-samples.md;
 
-        # Profile v2: written to ~/.codex/trusted.config.toml. Codex reads these
-        # but does not write them, so a store symlink is safe here.
-        profiles.trusted = codexTrustedProfile;
+        # Deliberately NOT using `profiles` either: under `--profile trusted`
+        # Codex persists runtime state (e.g. hook trust) to
+        # trusted.config.toml, so a store symlink makes those writes fail.
+        # See home.activation.codexTrustedProfile below.
       };
 
       home.sessionVariables = {
@@ -121,6 +122,16 @@ in
         }
       );
 
+      # After linkGeneration, so a store symlink left by an older generation is
+      # already gone.
+      home.activation.codexTrustedProfile = lib.hm.dag.entryAfter [ "linkGeneration" ] (
+        aiCli.mkJsonMergeActivation pkgs {
+          format = "toml";
+          path = "${homeDirectory}/.codex/trusted.config.toml";
+          desired = codexTrustedProfile;
+        }
+      );
+
       # Move any legacy [profiles.<name>] table out of config.toml and into
       # <name>.config.toml before the cleanup below deletes it, so hand-tuned
       # profile keys survive the migration.
@@ -134,17 +145,13 @@ in
             ${pkgs.jq}/bin/jq -r '.profiles // {} | keys[]' "$legacy_json" | while IFS= read -r profile_name; do
               profile_file=${lib.escapeShellArg "${homeDirectory}/.codex"}/"$profile_name".config.toml
 
-              # Profiles declared in programs.codex.profiles are Home Manager
-              # store symlinks. `mv`-ing over one replaces it with a real file,
-              # and the next switch then aborts with "in the way". Codex keeps
-              # re-adding [profiles.trusted] to config.toml, so this loop would
-              # hit that case on most activations.
-              case " ${lib.concatStringsSep " " (lib.attrNames config.programs.codex.profiles)} " in
-                *" $profile_name "*)
-                  echo "note: profile '$profile_name' is managed by Home Manager; dropping the legacy copy from config.toml without migrating it" >&2
-                  continue
-                  ;;
-              esac
+              # home.activation.codexTrustedProfile owns this one. Codex keeps
+              # re-adding [profiles.trusted] to config.toml; don't let stale
+              # keys from it leak into the profile file.
+              if [ "$profile_name" = trusted ]; then
+                echo "note: profile '$profile_name' is managed by Home Manager; dropping the legacy copy from config.toml without migrating it" >&2
+                continue
+              fi
 
               profile_existing=$(${pkgs.coreutils}/bin/mktemp)
               profile_merged=$(${pkgs.coreutils}/bin/mktemp)
