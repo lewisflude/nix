@@ -78,6 +78,7 @@ __pycache__/
 # Backup files
 *.backup
 *.backup2
+*.hm-backup
 backup-*
 secrets/*.backup
 secrets/*.backup2
