@@ -260,19 +260,18 @@ every structured option for the same thing. `modules/security.nix` used to set
 dropped `pinverification=1` from the u2f line — upstream's greetd module already
 delegates to `login`, so the correct fix was to delete the block entirely.
 
-**Exception — applications that own their config file at runtime.** Codex,
-Claude Code and Claude Desktop rewrite their own config (auth state, model
-selection, UI state). `programs.<x>.settings` installs a read-only store
-symlink, which breaks those writes. Such files are merged in at activation via
-`aiCli.mkJsonMergeActivation` — the same technique Home Manager itself ships as
-`impureConfigMerger` for `programs.zed-editor`, `programs.t3code` and
-`programs.prismlauncher`. Read the comment on that helper before "fixing" it.
+**Applications that own their config file at runtime.** Codex, Claude Code and
+Claude Desktop rewrite their own config (auth state, model selection, UI state).
+A plain `programs.<x>.settings` installs a read-only store symlink, which breaks
+those writes. Look for the upstream mutable option first — for Codex that is
+`programs.codex.mutableSettings`, which merges declared settings into a writable
+file. Only write an activation merge by hand when upstream has no such option.
 
-The exception is narrow: it covers only files the app **writes**. Files it
-merely reads — Codex skills, `<name>.config.toml` profiles — must use the
-upstream options, and getting that wrong has bitten here (a `home.file`-managed
-`SKILL.md` symlink is silently ignored by Codex, which only accepts a symlinked
-skill _directory_).
+Files the app merely reads, such as Codex skills, use the ordinary upstream
+options (a `home.file`-managed `SKILL.md` symlink is silently ignored by Codex,
+which only accepts a symlinked skill _directory_). Do not use
+`programs.codex.profiles`: Codex writes hook trust to the active profile's file,
+and those are always store symlinks.
 
 ---
 

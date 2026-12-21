@@ -189,98 +189,6 @@ let
         }
       fi
     '';
-
-  # Merge declared settings into a config file the *application* owns.
-  #
-  # Why not `home.file` or `programs.<x>.settings`? Those install a read-only
-  # /nix/store symlink. Codex rewrites ~/.codex/config.toml at runtime (model
-  # selection, [tui.*] state, per-tool approval decisions, plugin enablement);
-  # Claude Code rewrites ~/.claude/settings.json; Claude Desktop rewrites
-  # claude_desktop_config.json. Against a symlink those writes fail, or replace
-  # the symlink with a real file — after which the next switch aborts with
-  # "Existing file ... is in the way".
-  #
-  # This is NOT a bespoke workaround. Home Manager ships the same technique as
-  # `impureConfigMerger` in programs.zed-editor (where mutableUserSettings
-  # defaults to *true*), programs.t3code and programs.prismlauncher, and
-  # programs.obsidian runs an equivalent `jq -s '(.[0] // {}) * (.[1] // {})'`
-  # merge unconditionally. A native `home.file.<name>.mutable` option is still
-  # only a proposal (nix-community/home-manager#3090, open since 2022, and
-  # #9759). An upstream PR doing exactly this for gemini-cli (#8707) was closed
-  # unmerged because maintainers are split on it, not because it is wrong.
-  #
-  # Known and accepted limitation: `*` merge NEVER DELETES. Removing a key here
-  # leaves it in the on-disk file forever — delete it by hand, or add it to the
-  # relevant `del(...)` filter in modules/codex.nix's codexConfigCleanup.
-  #
-  # Do not "fix" this by switching to programs.<x>.settings. Files the app does
-  # NOT write — Codex skills — SHOULD use the upstream options; only app-written
-  # files belong here. Codex's <name>.config.toml profiles ARE app-written: it
-  # persists hook trust to the active profile.
-  mkJsonMergeActivation =
-    pkgs:
-    {
-      format,
-      path,
-      desired,
-    }:
-    let
-      desiredJson = builtins.toJSON desired;
-      needsRemarshal = format == "toml";
-    in
-    ''
-      CONFIG_FILE=${lib.escapeShellArg path}
-      CONFIG_DIR=$(${pkgs.coreutils}/bin/dirname "$CONFIG_FILE")
-      run ${pkgs.coreutils}/bin/mkdir -p "$CONFIG_DIR"
-
-      EXISTING_JSON=$(${pkgs.coreutils}/bin/mktemp)
-      DESIRED_JSON=$(${pkgs.coreutils}/bin/mktemp)
-      MERGED_JSON=$(${pkgs.coreutils}/bin/mktemp)
-      ${lib.optionalString needsRemarshal "MERGED_OUT=$(${pkgs.coreutils}/bin/mktemp)"}
-
-      if [ -s "$CONFIG_FILE" ]; then
-        ${
-          if needsRemarshal then
-            ''
-              if ! ${pkgs.yj}/bin/yj -tj < "$CONFIG_FILE" > "$EXISTING_JSON"; then
-                echo "warning: failed to parse $CONFIG_FILE; preserving it and applying defaults to a fresh config" >&2
-                ${pkgs.coreutils}/bin/cp "$CONFIG_FILE" "$CONFIG_FILE.hm-backup"
-                ${pkgs.coreutils}/bin/printf '{}' > "$EXISTING_JSON"
-              fi
-            ''
-          else
-            ''
-              if ! ${pkgs.jq}/bin/jq '.' "$CONFIG_FILE" > "$EXISTING_JSON" 2>/dev/null; then
-                echo "warning: failed to parse $CONFIG_FILE; preserving it and applying defaults to a fresh config" >&2
-                ${pkgs.coreutils}/bin/cp "$CONFIG_FILE" "$CONFIG_FILE.hm-backup"
-                ${pkgs.coreutils}/bin/printf '{}' > "$EXISTING_JSON"
-              fi
-            ''
-        }
-      else
-        ${pkgs.coreutils}/bin/printf '{}' > "$EXISTING_JSON"
-      fi
-
-      ${pkgs.coreutils}/bin/cat > "$DESIRED_JSON" <<'JSON'
-      ${desiredJson}
-      JSON
-
-      ${pkgs.jq}/bin/jq -s '.[0] * .[1]' "$EXISTING_JSON" "$DESIRED_JSON" > "$MERGED_JSON"
-      ${
-        if needsRemarshal then
-          ''
-            ${pkgs.yj}/bin/yj -jt < "$MERGED_JSON" > "$MERGED_OUT"
-            run ${pkgs.coreutils}/bin/mv "$MERGED_OUT" "$CONFIG_FILE"
-          ''
-        else
-          ''
-            run ${pkgs.coreutils}/bin/mv "$MERGED_JSON" "$CONFIG_FILE"
-          ''
-      }
-      run ${pkgs.coreutils}/bin/rm -f "$EXISTING_JSON" "$DESIRED_JSON" ${
-        lib.optionalString (!needsRemarshal) "\"$MERGED_JSON\""
-      }
-    '';
 in
 {
   options.aiCli = lib.mkOption {
@@ -289,7 +197,7 @@ in
     # Repo plumbing; see NIX_PRACTICES.md section 3.5.
     internal = true;
     visible = false;
-    description = "Shared helpers for AI CLI modules (secrets, MCP servers, trusted-dir wrappers, activation snippets).";
+    description = "Shared helpers for AI CLI modules (secrets, MCP servers, trusted-dir wrappers).";
     default = {
       inherit
         secretAvailable
@@ -298,7 +206,6 @@ in
         uvxEnv
         mcpServers
         mkTrustedWrapper
-        mkJsonMergeActivation
         ;
     };
   };
