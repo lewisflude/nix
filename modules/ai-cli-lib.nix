@@ -26,6 +26,16 @@ let
 
   mcpServers =
     pkgs: osConfig:
+    let
+      # Avoid launching a package manager per agent on Mercury. Keep the
+      # existing launch commands on Linux and the CA bundle on both systems.
+      pythonServer =
+        name:
+        if pkgs.stdenv.hostPlatform.isDarwin then
+          lib.getExe pkgs.${name}
+        else
+          "${pkgs.uv}/bin/uvx --from ${name} ${name}";
+    in
     {
       context7 = {
         url = "https://mcp.context7.com/mcp";
@@ -33,7 +43,7 @@ let
       git = {
         command = "${pkgs.writeShellScript "mcp-git" ''
           ${uvxEnv pkgs}
-          exec ${pkgs.uv}/bin/uvx --from mcp-server-git mcp-server-git "$@"
+          exec ${pythonServer "mcp-server-git"} "$@"
         ''}";
       };
       sqlite = {
@@ -44,15 +54,19 @@ let
         ''}";
       };
       playwright = {
-        command = "${pkgs.writeShellScript "mcp-playwright" ''
-          export PATH="${pkgs.nodejs}/bin:$PATH"
-          exec ${pkgs.nodejs}/bin/npx -y @playwright/mcp@0.0.68 "$@"
-        ''}";
+        command =
+          if pkgs.stdenv.hostPlatform.isDarwin then
+            lib.getExe pkgs.playwright-mcp
+          else
+            "${pkgs.writeShellScript "mcp-playwright" ''
+              export PATH="${pkgs.nodejs}/bin:$PATH"
+              exec ${pkgs.nodejs}/bin/npx -y @playwright/mcp@0.0.68 "$@"
+            ''}";
       };
       nixos = {
         command = "${pkgs.writeShellScript "mcp-nixos" ''
           ${uvxEnv pkgs}
-          exec ${pkgs.uv}/bin/uvx --from mcp-nixos mcp-nixos "$@"
+          exec ${pythonServer "mcp-nixos"} "$@"
         ''}";
       };
       figma = {
