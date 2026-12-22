@@ -318,13 +318,13 @@ in
           run ${pkgs.coreutils}/bin/mv "$TMP" "$CONFIG_FILE"
         '';
 
+        # Home Manager runs these hooks in one shell. An unmatched version
+        # glob skips the add-on without exiting before the remaining hooks.
         blenderMcpAddon = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
           if [ -d "$HOME/.config/blender" ]; then
             BLENDER_BASE="$HOME/.config/blender"
-          elif [ -d "$HOME/Library/Application Support/Blender" ]; then
-            BLENDER_BASE="$HOME/Library/Application Support/Blender"
           else
-            exit 0
+            BLENDER_BASE="$HOME/Library/Application Support/Blender"
           fi
           for ver in "$BLENDER_BASE"/[0-9]*/; do
             [ -d "$ver" ] || continue
@@ -363,7 +363,6 @@ in
 
         abletonRemoteScript = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
           ABLETON_PREFS="$HOME/Library/Preferences/Ableton"
-          [ -d "$ABLETON_PREFS" ] || exit 0
           for ver in "$ABLETON_PREFS"/Live*/; do
             [ -d "$ver" ] || continue
             DEST="$ver/User Remote Scripts/AbletonMCP"
