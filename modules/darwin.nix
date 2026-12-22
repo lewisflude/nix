@@ -196,6 +196,8 @@ in
         pkgs.portaudio
         pkgs.switchaudio-osx
         pkgs.xcodebuild
+        # Avoid a nix run fallback while holding the shared Xcode slot.
+        pkgs.xcodegen
       ];
     };
 }
