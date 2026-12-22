@@ -130,14 +130,24 @@ let
       };
     }
     // lib.optionalAttrs (secretAvailable osConfig "GITHUB_TOKEN") {
-      github = {
-        command = "${pkgs.writeShellScript "mcp-github" ''
-          export PATH="${pkgs.nodejs}/bin:$PATH"
-          GITHUB_TOKEN="$(cat ${lib.escapeShellArg (secretPath osConfig "GITHUB_TOKEN")})"
-          exec ${pkgs.nodejs}/bin/npx -y mcp-remote https://api.githubcopilot.com/mcp/ \
-            --header "Authorization: Bearer $GITHUB_TOKEN" "$@"
-        ''}";
-      };
+      github =
+        let
+          # The bridge calls this at startup and on 401. Only the helper path
+          # appears in argv, and the token never enters npm's environment.
+          headers = pkgs.writeShellScript "github-headers" ''
+            set -eu
+            token="$(cat ${lib.escapeShellArg (secretPath osConfig "GITHUB_TOKEN")})"
+            test -n "$token"
+            printf 'Authorization: Bearer %s\n' "$token"
+          '';
+        in
+        {
+          command = "${pkgs.writeShellScript "mcp-github" ''
+            export PATH="${pkgs.nodejs}/bin:$PATH"
+            exec ${pkgs.nodejs}/bin/npx -y mcp-remote@0.19.0 https://api.githubcopilot.com/mcp/ \
+              --header-command ${headers} "$@"
+          ''}";
+        };
     }
     // lib.optionalAttrs (secretAvailable osConfig "GOOGLE_SHEETS_SERVICE_ACCOUNT") {
       # Google Sheets (xing5/mcp-google-sheets): in-place cell and formula

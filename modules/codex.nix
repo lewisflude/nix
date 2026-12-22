@@ -14,6 +14,14 @@ in
     }:
     let
       inherit (config.home) homeDirectory;
+      servers = aiCli.mcpServers pkgs osConfig;
+      optionalServers = lib.filter (name: builtins.hasAttr name servers) [
+        "google-sheets"
+        "obsidian"
+        "playwright"
+        "sqlite"
+        "stock-images"
+      ];
 
       resolvedTrustedDirs = map (d: lib.replaceStrings [ "$HOME" ] [ homeDirectory ] d) trustedDirs;
     in
@@ -41,9 +49,17 @@ in
 
           features.hooks = true;
 
-          mcp_servers = lib.recursiveUpdate (aiCli.mcpServers pkgs osConfig) {
-            context7.supports_parallel_tool_calls = true;
-          };
+          # Keep commands configured for per-session -c overrides.
+          mcp_servers = lib.recursiveUpdate servers (
+            {
+              context7.supports_parallel_tool_calls = true;
+            }
+            // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin (
+              lib.genAttrs optionalServers (_: {
+                enabled = false;
+              })
+            )
+          );
         };
 
         # Codex only loads a skill when the skill *directory* is the symlink.

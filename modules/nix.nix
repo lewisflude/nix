@@ -56,23 +56,21 @@ in
       determinateNix = {
         enable = true;
         customSettings = commonSettings // {
-          # M4 Pro: 10 performance + 4 efficiency cores. 6/3 lets a single
-          # heavy build (e.g. cachix's GHC compile) use several performance
-          # cores while leaving headroom for interactive use during a rebuild.
-          cores = 6;
+          # Leave headroom for concurrent Xcode and web builds on Mercury.
+          cores = 4;
           eval-cores = 4;
-          max-jobs = 3;
+          max-jobs = 2;
           # github-runner on Darwin ships a sandbox profile, which Nix only
           # permits when sandboxing is relaxed.
           sandbox = "relaxed";
           # Laptop: small shared APFS disk and often a weak connection.
           # Don't pin every rooted derivation's build inputs (direnv shells
           # otherwise drag whole toolchains past GC), and let Nix GC on its
-          # own mid-build when free space drops below 5 GiB.
+          # own mid-build before swap and simulator builds exhaust the disk.
           keep-outputs = false;
           keep-derivations = false;
-          min-free = 5 * 1024 * 1024 * 1024;
-          max-free = 20 * 1024 * 1024 * 1024;
+          min-free = 15 * 1024 * 1024 * 1024;
+          max-free = 30 * 1024 * 1024 * 1024;
           max-substitution-jobs = 8;
           http-connections = 16;
           connect-timeout = 15;

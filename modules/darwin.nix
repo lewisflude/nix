@@ -147,8 +147,36 @@ in
   # ==========================================================================
   flake.modules.homeManager.darwin =
     { lib, pkgs, ... }:
+    let
+      buildSlot = config.flake.packages.${pkgs.stdenv.hostPlatform.system}.build-slot;
+    in
     lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+      # Non-interactive zsh sessions include agent commands. Keep the original
+      # PATH lookup so each project can select its own pnpm and Xcode.
+      programs.zsh.envExtra = lib.mkAfter ''
+        pnpm() {
+          local task="''${1-}"
+          [[ "$task" == run ]] && task="''${2-}"
+          case "$task" in
+            check|build|test|test:unit|test:workers)
+              ${buildSlot}/bin/build-slot check pnpm "$@" ;;
+            *) command pnpm "$@" ;;
+          esac
+        }
+        xcodebuild() {
+          local arg
+          for arg in "$@"; do
+            case "$arg" in
+              -version|-help|-list|-showsdks|-showBuildSettings|-showdestinations)
+                command xcodebuild "$@"
+                return ;;
+            esac
+          done
+          ${buildSlot}/bin/build-slot xcode xcodebuild "$@"
+        }
+      '';
       home.packages = [
+        buildSlot
         pkgs.circleci-cli
         pkgs.ninja
         pkgs.portaudio

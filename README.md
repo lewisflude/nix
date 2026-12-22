@@ -142,6 +142,30 @@ nix run .#visualize-modules  # Generate module dependency graphs
 nix run .#setup-cachix       # Configure Cachix binary cache
 ```
 
+### Concurrent jobs on Mercury
+
+Zsh limits direct `pnpm [run] check`, `build`, `test`, `test:unit` and
+`test:workers` calls to two jobs in total across worktrees. Direct `xcodebuild`
+jobs use a separate single slot. The limits apply per user. Use `build-slot`
+explicitly in scripts, other shells or agent hooks that bypass the zsh
+functions. For example, run these after activation.
+
+```bash
+build-slot check node scripts/checks.mjs
+build-slot xcode xcrun xcodebuild test -scheme Gigs
+```
+
+On macOS, Codex keeps Google Sheets, Obsidian, Playwright, SQLite and stock
+images configured but disabled by default. Enable only the servers needed for a
+session, repeating `-c` for each one.
+
+```bash
+codex -c mcp_servers.playwright.enabled=true -c mcp_servers.obsidian.enabled=true
+```
+
+The other server names are `google-sheets`, `sqlite` and `stock-images`. Claude
+Code stores its own project-specific choices in the `/mcp` menu.
+
 ### Utility Scripts
 
 Located in `scripts/`:

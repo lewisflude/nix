@@ -29,6 +29,10 @@
       };
     in
     {
+      packages = lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+        build-slot = pkgsWithPog.callPackage ../../pkgs/pog-scripts/build-slot.nix { };
+      };
+
       # CLI applications for this system
       apps = {
         new-module = mkPogApp "new-module";
