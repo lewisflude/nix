@@ -148,7 +148,8 @@ in
   flake.modules.homeManager.darwin =
     { lib, pkgs, ... }:
     let
-      buildSlot = config.flake.packages.${pkgs.stdenv.hostPlatform.system}.build-slot;
+      tools = config.flake.packages.${pkgs.stdenv.hostPlatform.system};
+      buildSlot = tools.build-slot;
     in
     lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       # Non-interactive zsh sessions include agent commands. Keep the original
@@ -175,8 +176,21 @@ in
           ${buildSlot}/bin/build-slot xcode xcodebuild "$@"
         }
       '';
+      launchd.agents.mac-health = {
+        enable = true;
+        config = {
+          ProgramArguments = [
+            "${tools.mac-health}/bin/mac-health"
+            "--sample"
+          ];
+          StartInterval = 60;
+          LowPriorityIO = true;
+          ProcessType = "Background";
+        };
+      };
       home.packages = [
         buildSlot
+        tools.mac-health
         pkgs.circleci-cli
         pkgs.ninja
         pkgs.portaudio

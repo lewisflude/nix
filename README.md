@@ -166,6 +166,20 @@ codex -c mcp_servers.playwright.enabled=true -c mcp_servers.obsidian.enabled=tru
 The other server names are `google-sheets`, `sqlite` and `stock-images`. Claude
 Code stores its own project-specific choices in the `/mcp` menu.
 
+### Monitoring Mercury
+
+Run `mac-health` for live CPU, swap, memory pressure, disk space, build slots
+and simulator usage. The MCP process count is an estimate. A background agent
+samples CPU once a minute and stores only the current busy process IDs, short
+names, counts and sample time in `~/Library/Caches/mac-health`. The report flags
+processes at or above 25% of a core for three consecutive samples.
+
+Run `sim-cleanup` to preview cleanup. At 11:30 each day a launch agent runs
+`sim-cleanup --apply`. It deletes only shut-down Gigs test simulators with a
+checkout hash, no matching registered worktree and more than seven days of
+inactivity. It skips deletion during Xcode builds. Personal devices and the
+permanent Gigs Tests simulator stay in place.
+
 ### Utility Scripts
 
 Located in `scripts/`:

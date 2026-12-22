@@ -7,7 +7,12 @@
 }:
 {
   perSystem =
-    { pkgs, pkgsWithPog, ... }:
+    {
+      config,
+      pkgs,
+      pkgsWithPog,
+      ...
+    }:
     let
       # Helper to create POG app definitions. `pog.pog` propagates its own
       # `description` to `meta.description`, so the script file is the single
@@ -31,6 +36,9 @@
     {
       packages = lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
         build-slot = pkgsWithPog.callPackage ../../pkgs/pog-scripts/build-slot.nix { };
+        mac-health = pkgsWithPog.callPackage ../../pkgs/pog-scripts/mac-health.nix {
+          simCleanup = config.packages.sim-cleanup;
+        };
       };
 
       # CLI applications for this system
