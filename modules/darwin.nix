@@ -4,6 +4,9 @@
 let
   # Captured from the top-level scope before the darwin module shadows `config`.
   inherit (config) username;
+
+  # Each checkout starts its own pool when agents run tests concurrently.
+  testEnvironment.VITEST_MAX_WORKERS = "2";
 in
 {
   # ==========================================================================
@@ -34,6 +37,10 @@ in
 
         # AC: pro audio / KVM — never sleep.
         /usr/bin/pmset -c displaysleep 0 sleep 0 disksleep 0
+        # Allow sustained builds to use extra cooling on supported Macs.
+        if /usr/bin/pmset -g cap | /usr/bin/grep -qw highpowermode; then
+          /usr/bin/pmset -c powermode 2
+        fi
 
         # Battery: conserve. Power Nap off so sleep actually stays asleep.
         /usr/bin/pmset -b displaysleep 5 sleep 15 disksleep 10 powernap 0
@@ -79,7 +86,11 @@ in
       # Touch ID for sudo
       security.pam.services.sudo_local.touchIdAuth = true;
 
-      environment.variables.HOMEBREW_NO_ENV_HINTS = "1";
+      # Cover both shell sessions and agents launched from GUI apps.
+      environment.variables = testEnvironment // {
+        HOMEBREW_NO_ENV_HINTS = "1";
+      };
+      launchd.user.envVariables = testEnvironment;
 
       # ========================================================================
       # nix-homebrew
