@@ -47,6 +47,19 @@ _: {
         ];
 
         userSettings = {
+          # Keep Zed's defaults and avoid rescanning generated trees on each
+          # package install, Simulator build or local Workers test.
+          file_scan_exclusions = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin [
+            "..."
+            "**/node_modules"
+            "**/.pnpm-store"
+            "**/.wrangler/state"
+            "**/.wrangler/tmp"
+            "**/.astro"
+            "**/DerivedData"
+            "**/ios/build"
+          ];
+
           # signal-nix installs only the theme variant for its configured mode
           # (dark), but sets mode = "system". Pin it so macOS light appearance
           # doesn't select the uninstalled "Signal Light".
