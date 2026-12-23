@@ -118,6 +118,23 @@ class Workspace(unittest.TestCase):
             (a / path).touch()
         self.tool("check", cwd=a)
 
+    def test_check_when_main_changed_the_same_lines(self):
+        for name, landed in (("landed", True), ("never-landed", False)):
+            a = self.start(name)
+            (a / "docs/tasks.md").write_text(f"{name}\n")
+            self.git("commit", "-qam", name, cwd=a)
+            if landed:
+                self.git("merge", "-q", "--squash", name)
+                self.git("commit", "-qm", "squash " + name)
+            (self.root / "docs/tasks.md").write_text(f"main after {name}\n")
+            self.git("commit", "-qam", "later")
+            self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+            self.tool("finish", cwd=a)
+            if landed:
+                self.tool("check", cwd=a)
+            else:
+                self.assertIn("not in origin/main", self.refused("check", cwd=a))
+
     def test_check_refuses(self):
         self.assertIn("not marked finished", self.refused("check", cwd=self.start("unfinished")))
         moved = self.finished("moved")

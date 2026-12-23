@@ -54,11 +54,26 @@ def dirty(root):
     return bool(git(root, "status", "--porcelain", "--untracked-files=all"))
 
 
-def merged(root):
-    """Whether origin/main already holds this work, squash merges included."""
-    result = subprocess.run(["git", "-C", str(root), "merge-tree", "--write-tree", "origin/main", "HEAD"],
+def held_by(root, commit):
+    """Whether merging this work into commit would change nothing."""
+    result = subprocess.run(["git", "-C", str(root), "merge-tree", "--write-tree", commit, "HEAD"],
                             capture_output=True, text=True)
-    return result.returncode == 0 and result.stdout.strip() == git(root, "rev-parse", "origin/main^{tree}")
+    return result.returncode == 0 and result.stdout.strip() == git(root, "rev-parse", commit + "^{tree}")
+
+
+def merged(root):
+    """Whether this work reached origin/main, squash merges included.
+
+    Main may have changed the same lines since, so also look at main as it was
+    after each commit that touched these files.
+    """
+    if held_by(root, "origin/main"):
+        return True
+    base = git(root, "merge-base", "origin/main", "HEAD")
+    files = git(root, "diff", "--name-only", "--no-renames", "-z", base, "HEAD").rstrip("\0").split("\0")
+    landings = git(root, "--literal-pathspecs", "rev-list", "--first-parent", f"{base}..origin/main",
+                   "--", *files)
+    return any(held_by(root, commit) for commit in landings.split())
 
 
 def local_files(root):
