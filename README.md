@@ -193,6 +193,13 @@ commit. It leaves worktrees, branches, test logs and local data alone.
 
 ### Monitoring Mercury
 
+Run `agent-monitor` for active jobs, wait times, free space and 30-day
+averages. Use `--json` for scripts. Helper CPU and resident memory are
+estimates for direct child processes, grouped by short executable name.
+The optional `agent-monitor --mcp` stdio server exposes one read-only
+`report` tool. It returns no command lines, directories or process IDs.
+It runs only when a client starts it.
+
 Run `mac-health` for live CPU, swap, memory pressure, disk space, build slots
 and simulator usage. The MCP process count is an estimate. A background agent
 samples CPU once a minute and stores only the current busy process IDs, short
