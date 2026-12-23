@@ -1,14 +1,28 @@
-"""Manage local Git worktrees without copying secrets or mutable build outputs."""
+"""Coordinate agents' Git worktrees and check one is safe to remove.
+
+Worktrunk (`wt`) makes and removes the worktrees. It runs `agent-work check`
+before each removal, and a failure stops it.
+"""
 import argparse
 import fcntl
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
-import time
+from fnmatch import fnmatchcase
 from pathlib import Path
+
+# Ignored files a build or install makes again. Anything else ignored, such as
+# .dev.vars or a local database, may be the only copy.
+REBUILT_NAMES = {"node_modules", ".DS_Store", "__pycache__"}
+REBUILT = (".astro", ".direnv", "dist", "look", "result", "test-results",
+           ".devenv/*", ".devenv/state/files.json", ".devenv/state/tasks.db*",
+           ".wrangler/deploy", ".wrangler/tmp", "ios/Gigs.xcodeproj",
+           "ios/build/Build", "ios/build/*.noindex", "ios/build/SDK*", "ios/build/SourcePackages",
+           "ios/build/Logs", "ios/build/TestResults", "ios/build/info.plist")
+# Folders that hold both kinds, so each entry inside is judged on its own.
+MIXED = {".devenv", ".devenv/state", ".wrangler", "ios/build"}
 
 
 def git(root, *args):
@@ -16,6 +30,7 @@ def git(root, *args):
 
 
 def trees(root):
+    """Every worktree, the main checkout first."""
     records = git(root, "worktree", "list", "--porcelain", "-z")
     return [Path(line[9:]) for line in records.split("\0") if line.startswith("worktree ")]
 
@@ -24,45 +39,56 @@ def state(root):
     return Path(git(root, "rev-parse", "--absolute-git-dir")) / "agent-work.json"
 
 
+def load(root):
+    path = state(root)
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
 def save(path, data):
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(data))
     temp.replace(path)
 
 
-def start(root, name):
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name):
-        sys.exit("Use a short lowercase name with digits or hyphens.")
-    base = Path.home() / "Developer/agent-work" / trees(root)[0].name
-    dest = base / name
-    if dest.exists():
-        sys.exit("Choose a new workspace outside the current checkout.")
-    base.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "-C", str(root), "worktree", "add", "-q", "--no-track",
-                    "-b", "agent/" + name, str(dest), "origin/main"], check=True)
-    save(state(dest), {"created": time.time(), "owner": os.getenv("CODEX_THREAD_ID")
-                       or os.getenv("CLAUDE_SESSION_ID") or "terminal"})
-    if (dest / "pnpm-lock.yaml").is_file():
-        subprocess.run(["pnpm", "install", "--frozen-lockfile", "--prefer-offline"],
-                       cwd=dest, stdout=sys.stderr, check=True)
-    return dest
+def dirty(root):
+    return bool(git(root, "status", "--porcelain", "--untracked-files=all"))
 
 
-def reserve(root, common):
+def merged(root):
+    """Whether origin/main already holds this work, squash merges included."""
+    result = subprocess.run(["git", "-C", str(root), "merge-tree", "--write-tree", "origin/main", "HEAD"],
+                            capture_output=True, text=True)
+    return result.returncode == 0 and result.stdout.strip() == git(root, "rev-parse", "origin/main^{tree}")
+
+
+def local_files(root):
+    """Ignored files that removing the worktree would lose for good."""
+    ignored = git(root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+    pending = [entry.rstrip("/") for entry in ignored.split("\0") if entry]
+    found = []
+    while pending:
+        path = pending.pop()
+        if path in MIXED and (root / path).is_dir() and not (root / path).is_symlink():
+            pending += [f"{path}/{child.name}" for child in (root / path).iterdir()]
+        elif Path(path).name not in REBUILT_NAMES and not any(
+                fnmatchcase(path, pattern) and path.count("/") == pattern.count("/") for pattern in REBUILT):
+            found.append(path)
+    return sorted(found)
+
+
+def reserve(root):
+    common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     branch = git(root, "symbolic-ref", "--short", "HEAD")
-    if not branch.startswith("agent/") or not state(root).is_file():
-        sys.exit("Reserve a task inside a managed task branch.")
     file = common / "agent-tasks.json"
     with (common / "agent-tasks.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         tasks = json.loads(file.read_text()) if file.exists() else {}
-        local = (root / "docs/tasks.md").read_text()
-        main = git(root, "show", "origin/main:docs/tasks.md")
-        taken = [int(n) for n in re.findall(r"^\| T(\d+) \|", main + "\n" + local, re.M)]
-        if branch not in tasks or tasks[branch] in [
-            int(n) for n in re.findall(r"^\| T(\d+) \|", main, re.M)
-        ]:
-            tasks[branch] = max([0, *taken, *tasks.values()]) + 1
+        def numbers(text):
+            return [int(n) for n in re.findall(r"^\| T(\d+) \|", text, re.M)]
+        main = numbers(git(root, "show", "origin/main:docs/tasks.md"))
+        local = numbers((root / "docs/tasks.md").read_text())
+        if branch not in tasks or tasks[branch] in main:
+            tasks[branch] = max([0, *main, *local, *tasks.values()]) + 1
             save(file, tasks)
         print("T" + str(tasks[branch]))
 
@@ -74,104 +100,111 @@ def changes(root):
     return set((tracked + current + other).split("\0")) - {""}
 
 
-def identity(root, common):
-    return (root.resolve() == root and (root / ".git").exists()
-            and Path(git(root, "rev-parse", "--show-toplevel")).resolve() == root
-            and Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() == common.resolve())
-
-
-def clean(root, data, apply, common):
-    target = root / "ios/build/Build"
-    if not target.is_dir() or target.resolve() != target:
-        return
-    size = subprocess.check_output(["du", "-sk", str(target)], text=True).split()[0]
-    eligible = (data.get("finished") == git(root, "rev-parse", "HEAD")
-                and not git(root, "status", "--porcelain", "--untracked-files=all")
-                and not git(root, "ls-files", "ios/build/Build")
-                and subprocess.run(["git", "-C", str(root), "check-ignore", "-q",
-                                    "ios/build/Build"]).returncode == 0)
-    print(f"{int(size)/1024:.0f} MiB {target!s} {'eligible' if eligible else 'protected'}")
-    if not (eligible and apply):
-        return
-    cache = Path.home() / "Library/Caches/build-slot"
-    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with (cache / "xcode-0").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if subprocess.run(["/usr/bin/pgrep", "-x", "xcodebuild"], stdout=subprocess.DEVNULL).returncode != 1:
-            sys.exit("Cannot confirm Xcode is idle.")
-        opened = subprocess.run(["/usr/sbin/lsof", "-nP", "-Ff", "+D", str(target)],
-                                capture_output=True, timeout=30)
-        if opened.returncode != 1 or opened.stdout or opened.stderr:
-            sys.exit("Open files or incomplete inspection. Keeping build products.")
-        if not identity(root, common) or target.resolve() != target or git(root, "status", "--porcelain"):
-            sys.exit("Workspace changed during cleanup.")
-        if git(root, "rev-parse", "HEAD") != data["finished"]:
-            sys.exit("Workspace moved during cleanup.")
-        shutil.rmtree(target)
-        print("Removed", target)
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("start").add_argument("name")
-    launch = sub.add_parser("run")
-    launch.add_argument("name")
-    launch.add_argument("program", nargs=argparse.REMAINDER)
-    sub.add_parser("handoff").add_argument("note")
-    sub.add_parser("task")
-    sub.add_parser("status")
-    sub.add_parser("finish")
-    sub.add_parser("clean").add_argument("--apply", action="store_true")
-    args = parser.parse_args()
-    root = Path(git(".", "rev-parse", "--show-toplevel"))
-    common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    if args.command == "start":
-        print(start(root, args.name))
-        return
-    if args.command == "run":
-        if not args.program:
-            parser.error("Supply a command to launch in the new workspace.")
-        os.chdir(start(root, args.name))
-        os.environ["PWD"] = os.getcwd()
-        os.execvp(args.program[0], args.program)
-    if args.command == "task":
-        return reserve(root, common)
-    if args.command in ("finish", "handoff"):
-        path = state(root)
-        if not path.exists():
-            sys.exit("Run this inside a workspace created by agent-work.")
-        data = json.loads(path.read_text())
-        if args.command == "handoff":
-            if "finished" in data:
-                sys.exit("This workspace is finished.")
-            data["note"] = args.note
-            save(path, data)
-            return
-        if git(root, "status", "--porcelain"):
-            sys.exit("Commit or preserve outstanding work before finishing.")
-        data["finished"] = git(root, "rev-parse", "HEAD")
-        save(path, data)
-        return
+def status(root):
     owners = {}
-    for tree in trees(root):
-        if not tree.is_dir() or not identity(tree, common):
+    for tree in trees(root)[1:]:
+        if not tree.is_dir():
             continue
-        path = state(tree)
-        data = json.loads(path.read_text()) if path.exists() else {}
-        if args.command == "clean":
-            clean(tree, data, args.apply, common)
-        elif data and not data.get("finished"):
-            behind = git(tree, "rev-list", "--count", "HEAD..origin/main")
-            print(tree, data["owner"], git(tree, "rev-parse", "--short", "HEAD"),
-                  f"{behind} behind origin/main")
-            if data.get("note"):
-                print("Handoff", repr(data["note"]))
+        data = load(tree)
+        if data.get("finished") == git(tree, "rev-parse", "HEAD") and not dirty(tree):
+            continue
+        behind = git(tree, "rev-list", "--count", "HEAD..origin/main")
+        print(tree, git(tree, "rev-parse", "--short", "HEAD"), f"{behind} behind origin/main")
+        if data.get("note"):
+            print("Handoff", repr(data["note"]))
+        if dirty(tree) or not merged(tree):
             for file in changes(tree):
                 owners.setdefault(file, []).append(str(tree))
     for file, paths in sorted(owners.items()):
         if len(paths) > 1:
             print("Overlap", repr(file), *paths)
+
+
+def user_of(root):
+    """A process with a file or its working directory in root, or None.
+
+    Leaves out this check and the wt that runs it, but not what started wt: a
+    shell or agent sitting in the worktree is using it.
+    """
+    listing = subprocess.run(["/usr/sbin/lsof", "-nP", "-Fpn"], cwd="/", capture_output=True,
+                             encoding="utf-8", errors="replace", timeout=60,
+                             # In the C locale lsof escapes names that are not ASCII.
+                             env={**os.environ, "LC_ALL": "en_US.UTF-8"}).stdout.splitlines()
+    if not listing:
+        sys.exit("Cannot list open files.")
+    # Taken after the listing, so a process missing here has already ended.
+    rows = subprocess.check_output(["/bin/ps", "-axo", "pid=,ppid=,comm="], text=True).splitlines()
+    processes = {int(pid): (int(parent), Path(name).name)
+                 for pid, parent, name in (row.split(None, 2) for row in rows)}
+
+    def ancestors(pid):
+        while pid in processes:
+            yield pid
+            pid = processes[pid][0]
+
+    top = next((pid for pid in ancestors(os.getpid()) if processes[pid][1] == "wt"), os.getpid())
+    pid = 0
+    for line in listing:
+        if line[0] == "p":
+            pid = int(line[1:])
+        elif (line[0] == "n" and (line[1:] == str(root) or line[1:].startswith(f"{root}/"))
+                and pid in processes and top not in ancestors(pid)):
+            return f"{processes[pid][1]} ({pid})"
+    return None
+
+
+def check(root):
+    """Exit with the reason if removing this worktree could lose anything."""
+    finished = load(root).get("finished")
+    if not finished:
+        sys.exit("Keeping this worktree: not marked finished. Run agent-work finish in it once merged.")
+    if finished != git(root, "rev-parse", "HEAD") or dirty(root):
+        sys.exit("Keeping this worktree: changed since it was finished.")
+    if not merged(root):
+        sys.exit("Keeping this worktree: its work is not in origin/main. Fetch if it was just merged.")
+    # `git status` leaves out files marked skip-worktree (S) or assume-unchanged (lower case).
+    hidden = [line[2:] for line in git(root, "ls-files", "-v", "-z").split("\0") if line and line[0] != "H"]
+    if hidden:
+        sys.exit("Keeping this worktree: changes may be hidden from Git: " + ", ".join(hidden))
+    local = local_files(root)
+    if local:
+        sys.exit("Keeping this worktree: holds local files " + ", ".join(local)
+                 + ". Move or delete them if they are not needed.")
+    user = user_of(root)
+    if user:
+        sys.exit(f"Keeping this worktree: in use by {user}.")
+
+
+def finish(root):
+    if dirty(root):
+        sys.exit("Commit or preserve outstanding work before finishing.")
+    save(state(root), {**load(root), "finished": git(root, "rev-parse", "HEAD")})
+
+
+def handoff(root, note):
+    data = load(root)
+    if "finished" in data:
+        sys.exit("This worktree is finished.")
+    save(state(root), {**data, "note": note})
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="agent-work")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("status", help="list unfinished worktrees and files edited in more than one")
+    sub.add_parser("task", help="reserve a task number for this branch")
+    sub.add_parser("handoff", help="leave a note for whoever picks this up").add_argument("note")
+    sub.add_parser("finish", help="mark this worktree as merged and done")
+    sub.add_parser("check", help="fail if removing this worktree could lose anything")
+    args = parser.parse_args()
+    root = Path(git(".", "rev-parse", "--show-toplevel")).resolve()
+    if args.command == "status":
+        return status(root)
+    if root == trees(root)[0].resolve():
+        sys.exit("This is the main checkout. Run this inside another worktree.")
+    if args.command == "handoff":
+        return handoff(root, args.note)
+    return {"task": reserve, "finish": finish, "check": check}[args.command](root)
 
 
 if __name__ == "__main__":

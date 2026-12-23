@@ -144,13 +144,13 @@ nix run .#setup-cachix       # Configure Cachix binary cache
 
 ### Concurrent jobs on Mercury
 
-Zsh queues full checks, builds and browser runs together across worktrees.
-Unit and worker tests share a second slot. Xcode has one slot. Archives
-run alone. A high five-minute load or memory pressure serialises new jobs.
-Below 20 GiB free the queue warns. Below 10 GiB only the test slot starts.
-Interactive commands get a 30 second head start. Use `build-slot`
-explicitly in scripts, other shells or agent hooks that bypass the zsh
-functions. For example, run these after activation.
+Zsh queues full checks, builds and browser runs together across worktrees. Unit
+and worker tests share a second slot. Xcode has one slot. Archives run alone. A
+high five-minute load or memory pressure serialises new jobs. Below 20 GiB free
+the queue warns. Below 10 GiB only the test slot starts. Interactive commands
+get a 30 second head start. Use `build-slot` explicitly in scripts, other shells
+or agent hooks that bypass the zsh functions. For example, run these after
+activation.
 
 ```bash
 build-slot check node scripts/checks.mjs
@@ -159,9 +159,9 @@ build-slot status
 build-slot history
 ```
 
-The queue keeps job type, PID, directory, timings and exit status for
-30 days under `~/Library/Caches/build-slot`. It never logs command arguments.
-Run `python3 -B pkgs/pog-scripts/test_queue.py` to test scheduling.
+The queue keeps job type, PID, directory, timings and exit status for 30 days
+under `~/Library/Caches/build-slot`. It never logs command arguments. Run
+`python3 -B pkgs/pog-scripts/test_queue.py` to test scheduling.
 
 On macOS, Codex keeps Google Sheets, Obsidian, Playwright, SQLite and stock
 images configured but disabled by default. Enable only the servers needed for a
@@ -176,33 +176,49 @@ Code stores its own project-specific choices in the `/mcp` menu.
 
 ### Separate agent workspaces
 
-Fetch `origin/main` first. From the repo run `agent-work run my-task codex`
-or `agent-work run my-task claude` to launch in a new worktree. For a
-shell use `agent-work run my-task zsh`.
-Use a new lowercase name for each branch. The tool creates a Git worktree
-under `~/Developer/agent-work` and installs locked pnpm dependencies from
-the store. No secrets, databases or build folders are copied.
+[Worktrunk](https://worktrunk.dev) makes and removes worktrees. After
+`git fetch`, run this from the repo to start an agent in a new one.
 
-Run `agent-work status` for owners, changes on main and overlapping edits.
-Leave a local note with `agent-work handoff "Waiting for browser checks"`.
-Notes are plain text in Git metadata. Keep secrets out of them.
-`agent-work task` reserves a local task number for the branch. Fetch and
-recheck the shared task list before merging work from different Macs.
+```bash
+wt switch --create my-task --base origin/main -x claude
+```
 
-After saving work and stopping builds, run `agent-work finish` inside the
-workspace. Do not reuse a finished workspace. Preview sizes with
-`agent-work clean`. Only `agent-work clean --apply` removes ignored
-`ios/build/Build` products from clean, finished worktrees at the recorded
-commit. It leaves worktrees, branches, test logs and local data alone.
+Use `-x codex` for Codex, or leave `-x` out to stay in the shell. Without
+`--base` the branch starts from the local `main`, which may be behind. The
+worktree goes under `~/Developer/agent-work` and gets its locked pnpm
+dependencies from the store. No secrets, databases or build folders are copied.
+
+`agent-work` covers what Worktrunk does not. Run `agent-work status` for
+unfinished worktrees and files edited in more than one. Leave a local note with
+`agent-work handoff "Waiting for browser checks"`. Notes are plain text in Git
+metadata. Keep secrets out of them. `agent-work task` reserves a local task
+number for the branch. Fetch and recheck the shared task list before merging
+work from different Macs.
+
+Once the work is merged, run `agent-work finish` inside the worktree. Later,
+from the main checkout, fetch and remove what is finished.
+
+```bash
+wt step prune --dry-run
+wt step prune
+```
+
+The dry run lists every merged worktree, including ones the real run will keep.
+Before each removal Worktrunk runs `agent-work check`, which keeps a worktree
+that is not marked finished, changed since, is not in `origin/main`, is in use,
+or holds ignored files a build would not remake, such as `.dev.vars` or a local
+database. `wt remove my-task` runs the same check, even with `--force`. Never
+pass `--no-hooks`, which skips it. Pruning skips worktrees less than a day old.
+It also deletes merged branches, including ones without a worktree.
 
 ### Monitoring Mercury
 
-Run `agent-monitor` for active jobs, wait times, free space and 30-day
-averages. Use `--json` for scripts. Helper CPU and resident memory are
-estimates for direct child processes, grouped by short executable name.
-The optional `agent-monitor --mcp` stdio server exposes one read-only
-`report` tool. It returns no command lines, directories or process IDs.
-It runs only when a client starts it.
+Run `agent-monitor` for active jobs, wait times, free space and 30-day averages.
+Use `--json` for scripts. Helper CPU and resident memory are estimates for
+direct child processes, grouped by short executable name. The optional
+`agent-monitor --mcp` stdio server exposes one read-only `report` tool. It
+returns no command lines, directories or process IDs. It runs only when a client
+starts it.
 
 Run `mac-health` for live CPU, swap, memory pressure, disk space, build slots
 and simulator usage. The MCP process count is an estimate. A background agent
