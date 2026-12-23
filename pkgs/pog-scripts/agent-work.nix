@@ -1,8 +1,8 @@
 { pkgs, pog }:
 pog.pog {
   name = "agent-work";
-  version = "1.0.0";
-  description = "Prepare and inspect separate local Git workspaces for agents";
+  version = "2.0.0";
+  description = "Coordinate agents' Git worktrees and check one is safe to remove";
   parsing = "disabled";
   script = _: ''
     export PATH="''${PATH#:}"
