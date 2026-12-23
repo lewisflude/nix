@@ -144,16 +144,24 @@ nix run .#setup-cachix       # Configure Cachix binary cache
 
 ### Concurrent jobs on Mercury
 
-Zsh limits direct `pnpm [run] check`, `build`, `test`, `test:unit` and
-`test:workers` calls to two jobs in total across worktrees. Direct `xcodebuild`
-jobs use a separate single slot. The limits apply per user. Use `build-slot`
+Zsh queues full checks, builds and browser runs together across worktrees.
+Unit and worker tests share a second slot. Xcode has one slot. Archives
+run alone. A high five-minute load or memory pressure serialises new jobs.
+Below 20 GiB free the queue warns. Below 10 GiB only the test slot starts.
+Interactive commands get a 30 second head start. Use `build-slot`
 explicitly in scripts, other shells or agent hooks that bypass the zsh
 functions. For example, run these after activation.
 
 ```bash
 build-slot check node scripts/checks.mjs
 build-slot xcode xcrun xcodebuild test -scheme Gigs
+build-slot status
+build-slot history
 ```
+
+The queue keeps job type, PID, directory, timings and exit status for
+30 days under `~/Library/Caches/build-slot`. It never logs command arguments.
+Run `python3 -B pkgs/pog-scripts/test_queue.py` to test scheduling.
 
 On macOS, Codex keeps Google Sheets, Obsidian, Playwright, SQLite and stock
 images configured but disabled by default. Enable only the servers needed for a

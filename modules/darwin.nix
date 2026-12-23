@@ -159,7 +159,11 @@ in
           local task="''${1-}"
           [[ "$task" == run ]] && task="''${2-}"
           case "$task" in
-            check|build|test|test:unit|test:workers)
+            test:e2e|test:e2e:image|copy:inventory|look)
+              ${buildSlot}/bin/build-slot browser pnpm "$@" ;;
+            test:unit|test:workers)
+              ${buildSlot}/bin/build-slot test pnpm "$@" ;;
+            check|build|test)
               ${buildSlot}/bin/build-slot check pnpm "$@" ;;
             *) command pnpm "$@" ;;
           esac
@@ -173,7 +177,11 @@ in
                 return ;;
             esac
           done
-          ${buildSlot}/bin/build-slot xcode xcodebuild "$@"
+          local lane=xcode
+          for arg in "$@"; do
+            [[ "$arg" == archive ]] && lane=release
+          done
+          ${buildSlot}/bin/build-slot "$lane" xcodebuild "$@"
         }
       '';
       launchd.agents.mac-health = {
