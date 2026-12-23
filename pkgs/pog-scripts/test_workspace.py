@@ -46,6 +46,15 @@ class Workspace(unittest.TestCase):
         self.assertIn("docs/tasks.md", self.tool("status"))
         self.assertNotEqual(a, b)
 
+    def test_launch_and_handoff(self):
+        a = Path(self.tool("run", "one", sys.executable, "-c", "import os; print(os.getcwd())"))
+        self.assertNotEqual(a, self.root)
+        self.assertTrue((a / "docs/tasks.md").exists())
+        self.tool("handoff", "Waiting for browser checks", cwd=a)
+        self.assertIn("Waiting for browser checks", self.tool("status"))
+        self.tool("finish", cwd=a)
+        self.assertNotIn("Waiting for browser checks", self.tool("status"))
+
     def test_cleanup(self):
         a = Path(self.tool("start", "cache"))
         target = a / "ios/build/Build"
