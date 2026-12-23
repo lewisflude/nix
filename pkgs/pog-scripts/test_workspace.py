@@ -116,7 +116,11 @@ class Workspace(unittest.TestCase):
                      ".devenv/profile/x", ".devenv/state/files.json", ".devenv/state/tasks.db-wal"):
             (a / path).parent.mkdir(parents=True, exist_ok=True)
             (a / path).touch()
+        (a / ".dev.vars").symlink_to("/nix/store/generated")
         self.tool("check", cwd=a)
+        (a / ".dev.vars").unlink()
+        (a / ".dev.vars").symlink_to(self.home / "elsewhere")
+        self.assertIn("holds local files .dev.vars", self.refused("check", cwd=a))
 
     def test_check_when_main_changed_the_same_lines(self):
         for name, landed in (("landed", True), ("never-landed", False)):
