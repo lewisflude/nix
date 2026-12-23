@@ -35,6 +35,7 @@
     in
     {
       packages = lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+        agent-work = pkgsWithPog.callPackage ../../pkgs/pog-scripts/agent-work.nix { };
         build-slot = pkgsWithPog.callPackage ../../pkgs/pog-scripts/build-slot.nix { };
         mac-health = pkgsWithPog.callPackage ../../pkgs/pog-scripts/mac-health.nix {
           simCleanup = config.packages.sim-cleanup;

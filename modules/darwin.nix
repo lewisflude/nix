@@ -198,6 +198,7 @@ in
       };
       home.packages = [
         buildSlot
+        tools.agent-work
         tools.mac-health
         pkgs.circleci-cli
         pkgs.ninja

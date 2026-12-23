@@ -174,6 +174,23 @@ codex -c mcp_servers.playwright.enabled=true -c mcp_servers.obsidian.enabled=tru
 The other server names are `google-sheets`, `sqlite` and `stock-images`. Claude
 Code stores its own project-specific choices in the `/mcp` menu.
 
+### Separate agent workspaces
+
+Fetch `origin/main` first. From the repo run `cd "$(agent-work start my-task)"`.
+Use a new lowercase name for each branch. The tool creates a Git worktree
+under `~/Developer/agent-work` and installs locked pnpm dependencies from
+the store. No secrets, databases or build folders are copied.
+
+Run `agent-work status` for owners and overlapping edits in managed trees.
+`agent-work task` reserves a local task number for the branch. Fetch and
+recheck the shared task list before merging work from different Macs.
+
+After saving work and stopping builds, run `agent-work finish` inside the
+workspace. Do not reuse a finished workspace. Preview sizes with
+`agent-work clean`. Only `agent-work clean --apply` removes ignored
+`ios/build/Build` products from clean, finished worktrees at the recorded
+commit. It leaves worktrees, branches, test logs and local data alone.
+
 ### Monitoring Mercury
 
 Run `mac-health` for live CPU, swap, memory pressure, disk space, build slots
