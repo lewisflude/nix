@@ -176,12 +176,16 @@ Code stores its own project-specific choices in the `/mcp` menu.
 
 ### Separate agent workspaces
 
-Fetch `origin/main` first. From the repo run `cd "$(agent-work start my-task)"`.
+Fetch `origin/main` first. From the repo run `agent-work run my-task codex`
+or `agent-work run my-task claude` to launch in a new worktree. For a
+shell use `agent-work run my-task zsh`.
 Use a new lowercase name for each branch. The tool creates a Git worktree
 under `~/Developer/agent-work` and installs locked pnpm dependencies from
 the store. No secrets, databases or build folders are copied.
 
-Run `agent-work status` for owners and overlapping edits in managed trees.
+Run `agent-work status` for owners, changes on main and overlapping edits.
+Leave a local note with `agent-work handoff "Waiting for browser checks"`.
+Notes are plain text in Git metadata. Keep secrets out of them.
 `agent-work task` reserves a local task number for the branch. Fetch and
 recheck the shared task list before merging work from different Macs.
 

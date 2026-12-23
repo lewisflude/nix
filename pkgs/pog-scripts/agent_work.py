@@ -42,10 +42,10 @@ def start(root, name):
                     "-b", "agent/" + name, str(dest), "origin/main"], check=True)
     save(state(dest), {"created": time.time(), "owner": os.getenv("CODEX_THREAD_ID")
                        or os.getenv("CLAUDE_SESSION_ID") or "terminal"})
-    print(dest, flush=True)
     if (dest / "pnpm-lock.yaml").is_file():
         subprocess.run(["pnpm", "install", "--frozen-lockfile", "--prefer-offline"],
                        cwd=dest, stdout=sys.stderr, check=True)
+    return dest
 
 
 def reserve(root, common):
@@ -115,6 +115,10 @@ def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("start").add_argument("name")
+    launch = sub.add_parser("run")
+    launch.add_argument("name")
+    launch.add_argument("program", nargs=argparse.REMAINDER)
+    sub.add_parser("handoff").add_argument("note")
     sub.add_parser("task")
     sub.add_parser("status")
     sub.add_parser("finish")
@@ -123,14 +127,27 @@ def main():
     root = Path(git(".", "rev-parse", "--show-toplevel"))
     common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     if args.command == "start":
-        return start(root, args.name)
+        print(start(root, args.name))
+        return
+    if args.command == "run":
+        if not args.program:
+            parser.error("Supply a command to launch in the new workspace.")
+        os.chdir(start(root, args.name))
+        os.environ["PWD"] = os.getcwd()
+        os.execvp(args.program[0], args.program)
     if args.command == "task":
         return reserve(root, common)
-    if args.command == "finish":
+    if args.command in ("finish", "handoff"):
         path = state(root)
         if not path.exists():
-            sys.exit("Only workspaces created by agent-work can be marked finished.")
+            sys.exit("Run this inside a workspace created by agent-work.")
         data = json.loads(path.read_text())
+        if args.command == "handoff":
+            if "finished" in data:
+                sys.exit("This workspace is finished.")
+            data["note"] = args.note
+            save(path, data)
+            return
         if git(root, "status", "--porcelain"):
             sys.exit("Commit or preserve outstanding work before finishing.")
         data["finished"] = git(root, "rev-parse", "HEAD")
@@ -145,7 +162,11 @@ def main():
         if args.command == "clean":
             clean(tree, data, args.apply, common)
         elif data and not data.get("finished"):
-            print(tree, data["owner"], git(tree, "rev-parse", "--short", "HEAD"))
+            behind = git(tree, "rev-list", "--count", "HEAD..origin/main")
+            print(tree, data["owner"], git(tree, "rev-parse", "--short", "HEAD"),
+                  f"{behind} behind origin/main")
+            if data.get("note"):
+                print("Handoff", repr(data["note"]))
             for file in changes(tree):
                 owners.setdefault(file, []).append(str(tree))
     for file, paths in sorted(owners.items()):
