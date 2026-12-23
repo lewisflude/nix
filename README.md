@@ -195,21 +195,15 @@ metadata. Keep secrets out of them. `agent-work task` reserves a local task
 number for the branch. Fetch and recheck the shared task list before merging
 work from different Macs.
 
-Once the work is merged, run `agent-work finish` inside the worktree. Later,
-from the main checkout, fetch and remove what is finished.
+Once the work is merged, run `agent-work finish` inside the worktree. Then fetch
+and run `wt remove my-task` from the main checkout. It keeps the branch.
 
-```bash
-wt step prune --dry-run
-wt step prune
-```
-
-The dry run lists every merged worktree, including ones the real run will keep.
 Before each removal Worktrunk runs `agent-work check`, which keeps a worktree
 that is not marked finished, changed since, is not in `origin/main`, is in use,
 or holds ignored files a build would not remake, such as `.dev.vars` or a local
-database. `wt remove my-task` runs the same check, even with `--force`. Never
-pass `--no-hooks`, which skips it. Pruning skips worktrees less than a day old.
-It also deletes merged branches, including ones without a worktree.
+database. The check runs even with `--force`. Never pass `--no-hooks`, which
+skips it. Avoid `wt step prune`, which also deletes every merged local branch,
+including ones without a worktree.
 
 ### Monitoring Mercury
 
