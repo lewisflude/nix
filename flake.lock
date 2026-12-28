@@ -1283,11 +1283,11 @@
         "treefmt-nix": "treefmt-nix_2"
       },
       "locked": {
-        "lastModified": 1797918155,
-        "narHash": "sha256-x5QZHWqbmlgsNZq0ZCdkizoHs9B/0MG41YCJCfdgV9g=",
+        "lastModified": 1798174016,
+        "narHash": "sha256-Lm5L5yrWsn1I8tMB4OJPt7NToDiF5Qp1z1MhEbhA9Yo=",
         "owner": "nix-community",
         "repo": "nixpkgs-xr",
-        "rev": "a81f037a1fe9b8da60cd6ccf08f74361a19e2165",
+        "rev": "fd9fec9f1eb883e0dcab5033c6598e8b2cabccda",
         "type": "github"
       },
       "original": {
