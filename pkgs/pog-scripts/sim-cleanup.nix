@@ -8,6 +8,7 @@ let
     import os
     import re
     import subprocess
+    from contextlib import ExitStack
     from datetime import datetime, timedelta, timezone
     from pathlib import Path
 
@@ -58,13 +59,15 @@ let
 
     def cleanup(devices):
         # Coordinate with build-slot and skip unwrapped xcodebuild jobs too.
-        root = Path.home() / "Library/Caches/build-slot"
-        root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with (root / "xcode-0").open("a") as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                return
+        with ExitStack() as locks:
+            for folder in ("Application Support", "Caches"):
+                root = Path.home() / "Library" / folder / "build-slot"
+                root.mkdir(mode=0o700, parents=True, exist_ok=True)
+                lock = locks.enter_context((root / "xcode-0").open("a"))
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return
             for udid, device in devices.items():
                 current = candidates(inventory()).get(udid)
                 if not current or current["name"] != device["name"]:

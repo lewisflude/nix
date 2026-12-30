@@ -9,7 +9,8 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path.home() / "Library/Caches/build-slot"
+ROOT = Path.home() / "Library/Application Support/build-slot"
+LEGACY = Path.home() / "Library/Caches/build-slot"
 LANES = {"check": "check-0", "browser": "check-0", "test": "check-1",
          "xcode": "xcode-0", "release": "xcode-0"}
 
@@ -68,8 +69,13 @@ def pressure():
     return False
 
 
+def head_start(lane, command, interactive=False):
+    focused = lane == "xcode" and any(arg.startswith("-only-testing:") for arg in command)
+    return int(interactive or focused)
+
+
 def priority(row):
-    # A terminal can pass an agent for up to 30 seconds.
+    # Terminals and selected tests can pass queued work for up to 30 seconds.
     return row["queued"] - 30 * row["interactive"], row["id"]
 
 
@@ -87,8 +93,10 @@ def acquire(db, ticket, lane):
             if not blockers:
                 # Honour pre-upgrade jobs and the simulator cleanup lock.
                 locks = []
-                for name in sorted(set(LANES.values()) if lane == "release" else [LANES[lane]]):
-                    handle = (ROOT / name).open("a")
+                LEGACY.mkdir(mode=0o700, parents=True, exist_ok=True)
+                names = sorted(set(LANES.values()) if lane == "release" else [LANES[lane]])
+                for path in (folder / name for folder in (ROOT, LEGACY) for name in names):
+                    handle = path.open("a")
                     try:
                         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     except BlockingIOError:
@@ -146,9 +154,10 @@ def main(args):
     db = database()
     with db:
         db.execute("DELETE FROM jobs WHERE ended < ?", (time.time() - 30 * 86400,))
+        interactive = sys.stdin.isatty() and not os.getenv("CODEX_THREAD_ID") and not os.getenv("CLAUDECODE")
         ticket = db.execute("""INSERT INTO jobs(lane,pid,cwd,interactive,queued)
-            VALUES(?,?,?,?,?)""", (lane, os.getpid(), os.getcwd(), int(sys.stdin.isatty()
-            and not os.getenv("CODEX_THREAD_ID") and not os.getenv("CLAUDECODE")), time.time())).lastrowid
+            VALUES(?,?,?,?,?)""", (lane, os.getpid(), os.getcwd(), head_start(lane, command, interactive),
+                                   time.time())).lastrowid
         live = ROOT / f"live-{ticket}"
         lease = live.open("a")
         fcntl.flock(lease, fcntl.LOCK_EX)

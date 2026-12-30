@@ -19,6 +19,7 @@ REBUILT_NAMES = {"node_modules", ".DS_Store", "__pycache__"}
 REBUILT = (".astro", ".direnv", "dist", "look", "result", "test-results",
            ".devenv/*", ".devenv/state/files.json", ".devenv/state/tasks.db*",
            ".wrangler/deploy", ".wrangler/tmp", "ios/Gigs.xcodeproj",
+           "ios/build/xcodegen-cache", "ios/DrawingRules/.build", "ios/GigCalendar/.build",
            "ios/build/Build", "ios/build/*.noindex", "ios/build/SDK*", "ios/build/SourcePackages",
            "ios/build/Logs", "ios/build/TestResults", "ios/build/info.plist")
 # Folders that hold both kinds, so each entry inside is judged on its own.
@@ -120,7 +121,7 @@ def changes(root):
 def status(root):
     owners = {}
     for tree in trees(root)[1:]:
-        if not tree.is_dir():
+        if not (tree / ".git").is_file():
             continue
         data = load(tree)
         if data.get("finished") == git(tree, "rev-parse", "HEAD") and not dirty(tree):
@@ -192,6 +193,26 @@ def check(root):
         sys.exit(f"Keeping this worktree: in use by {user}.")
 
 
+def cleanup(root, apply):
+    """Only managed checkouts with an explicit finish marker are candidates."""
+    main, *others = trees(root)
+    managed = Path.home() / "Developer/agent-work" / main.name
+    for tree in others:
+        if tree.parent != managed or tree.resolve() != tree or not (tree / ".git").is_file():
+            continue
+        if not load(tree).get("finished"):
+            continue
+        try:
+            check(tree)
+        except SystemExit as reason:
+            print(f"{tree}: {reason}", file=sys.stderr)
+            continue
+        print(tree, flush=True)
+        if apply:
+            subprocess.run(["wt", "remove", "--foreground", "--no-delete-branch", str(tree)],
+                           cwd=main, check=True)
+
+
 def finish(root):
     if dirty(root):
         sys.exit("Commit or preserve outstanding work before finishing.")
@@ -209,6 +230,8 @@ def main():
     parser = argparse.ArgumentParser(prog="agent-work")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("status", help="list unfinished worktrees and files edited in more than one")
+    sub.add_parser("cleanup", help="preview finished worktrees safe to remove").add_argument(
+        "--apply", action="store_true", help="remove them with Worktrunk, keeping branches")
     sub.add_parser("task", help="reserve a task number for this branch")
     sub.add_parser("handoff", help="leave a note for whoever picks this up").add_argument("note")
     sub.add_parser("finish", help="mark this worktree as merged and done")
@@ -217,6 +240,8 @@ def main():
     root = Path(git(".", "rev-parse", "--show-toplevel")).resolve()
     if args.command == "status":
         return status(root)
+    if args.command == "cleanup":
+        return cleanup(root, args.apply)
     if root == trees(root)[0].resolve():
         sys.exit("This is the main checkout. Run this inside another worktree.")
     if args.command == "handoff":
