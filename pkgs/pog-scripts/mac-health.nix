@@ -70,7 +70,7 @@ let
         used = 0
         for index in range(capacity):
             try:
-                with (cache / "build-slot" / f"{lane}-{index}").open("r") as lock:
+                with (home / "Library/Application Support/build-slot" / f"{lane}-{index}").open("r") as lock:
                     fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
             except FileNotFoundError:
                 continue

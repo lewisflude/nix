@@ -32,7 +32,11 @@ class Workspace(unittest.TestCase):
         (self.root / "docs/tasks.md").write_text("| T44 | existing |\n")
         (self.root / "ios").mkdir()
         (self.root / "ios/project.yml").touch()
-        (self.root / ".gitignore").write_text("ios/build/\nnode_modules/\n.dev.vars\n.devenv/\n.wrangler/\n")
+        for name in ("DrawingRules", "GigCalendar"):
+            package = self.root / "ios" / name
+            package.mkdir()
+            (package / "Package.swift").touch()
+        (self.root / ".gitignore").write_text("ios/build/\nios/*/.build/\nnode_modules/\n.dev.vars\n.devenv/\n.wrangler/\n")
         self.git("add", ".")
         self.git("commit", "-qm", "init")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -88,6 +92,33 @@ class Workspace(unittest.TestCase):
             (root / "docs/tasks.md").write_text("changed")
         self.assertIn(f"Overlap 'docs/tasks.md' {a} {b}", self.tool("status"))
 
+    def test_status_skips_a_reused_temporary_directory(self):
+        old = self.start("old")
+        old.rename(self.home / "moved")
+        old.mkdir()
+        current = self.start("current")
+        self.assertIn(str(current), self.tool("status"))
+
+    def test_cleanup_only_offers_unchanged_finished_managed_worktrees(self):
+        managed = self.home / "Developer/agent-work/repo"
+        managed.mkdir(parents=True)
+        def move(path):
+            self.git("worktree", "move", path, managed / path.name)
+            return managed / path.name
+        done = move(self.finished("done"))
+        secret = move(self.finished("secret"))
+        (secret / ".dev.vars").touch()
+        move(self.start("pending"))
+        self.finished("outside")
+        report = self.tool("cleanup")
+        self.assertEqual(report, str(done))
+        self.assertTrue(done.exists())
+        if shutil.which("wt"):
+            self.tool("cleanup", "--apply")
+            self.assertFalse(done.exists())
+            self.assertTrue((secret / ".dev.vars").exists())
+            self.assertTrue(self.git("rev-parse", "refs/heads/done"))
+
     def test_status_leaves_out_merged_work(self):
         a, b = self.finished("old"), self.start("new")
         (a.parent / "repo/.git/worktrees/old/agent-work.json").unlink()
@@ -113,6 +144,7 @@ class Workspace(unittest.TestCase):
     def test_check_passes_when_nothing_can_be_lost(self):
         a = self.finished("done")
         for path in ("node_modules/x", "ios/build/Build/x", "ios/build/Index.noindex/x", ".wrangler/tmp/x",
+                     "ios/build/xcodegen-cache", "ios/DrawingRules/.build/x", "ios/GigCalendar/.build/x",
                      ".devenv/profile/x", ".devenv/state/files.json", ".devenv/state/tasks.db-wal"):
             (a / path).parent.mkdir(parents=True, exist_ok=True)
             (a / path).touch()

@@ -10,7 +10,25 @@ import build_queue as q
 
 
 class QueueTest(unittest.TestCase):
+    def test_history_survives_cache_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, HOME=tmp)
+            cmd = [sys.executable, q.__file__]
+            subprocess.run(cmd + ["test", "/usr/bin/true"], check=True, env=env)
+            cache = Path(tmp, "Library/Caches")
+            if cache.exists():
+                cache.rename(cache.with_name("old"))
+            self.assertIn("test", subprocess.check_output(cmd + ["history"], text=True, env=env))
+
+    def test_focused_tests_have_a_bounded_head_start(self):
+        def key(seconds, *args):
+            return q.priority(dict(queued=seconds, id=1, interactive=q.head_start("xcode", args)))
+        self.assertLess(key(20, "-only-testing:GigsTests/ChoiceTests"), key(0))
+        self.assertGreater(key(31, "-only-testing:GigsTests/ChoiceTests"), key(0))
+        self.assertGreater(key(1, "-skip-testing:GigsTests"), key(0))
+
     def test_capacity(self):
+        self.assertEqual(q.head_start("xcode", ["-only-testing:GigsTests/ChoiceTests"], True), 1)
         self.assertTrue(q.conflict("release", "test", False))
         self.assertTrue(q.conflict("browser", "check", False))
         self.assertFalse(q.conflict("check", "xcode", False))
