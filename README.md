@@ -226,6 +226,9 @@ checkout hash, no matching registered worktree and more than seven days of
 inactivity. It skips deletion during Xcode builds. Personal devices and the
 permanent Gigs Tests simulator stay in place.
 
+On macOS, preview Mole with `mo clean --dry-run` or `mo purge --dry-run`.
+Home Manager owns the purge roots and whitelist in `modules/mole.nix`.
+
 ### Utility Scripts
 
 Located in `scripts/`:
