@@ -71,7 +71,7 @@ def helpers(output):
 def report():
     """Read Mac capacity, queue status, aggregate helper resources and 30-day timings."""
     home = Path.home()
-    result = activity(home / "Library/Caches/build-slot", time.time())
+    result = activity(home / "Library/Application Support/build-slot", time.time())
     result.update(free_gib=round(shutil.disk_usage(home).free / 2**30, 1),
                   cpus=os.cpu_count(), load_5m=round(os.getloadavg()[1], 1))
     try:

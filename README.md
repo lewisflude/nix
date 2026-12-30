@@ -148,9 +148,9 @@ Zsh queues full checks, builds and browser runs together across worktrees. Unit
 and worker tests share a second slot. Xcode has one slot. Archives run alone. A
 high five-minute load or memory pressure serialises new jobs. Below 20 GiB free
 the queue warns. Below 10 GiB only the test slot starts. Interactive commands
-get a 30 second head start. Use `build-slot` explicitly in scripts, other shells
-or agent hooks that bypass the zsh functions. For example, run these after
-activation.
+and Xcode runs with `-only-testing:` get a 30 second head start. Use
+`build-slot` explicitly in scripts, other shells or agent hooks that bypass the
+zsh functions. For example, run these after activation.
 
 ```bash
 build-slot check node scripts/checks.mjs
@@ -160,8 +160,12 @@ build-slot history
 ```
 
 The queue keeps job type, PID, directory, timings and exit status for 30 days
-under `~/Library/Caches/build-slot`. It never logs command arguments. Run
-`python3 -B pkgs/pog-scripts/test_queue.py` to test scheduling.
+under `~/Library/Application Support/build-slot`. History starts fresh on
+upgrade. Earlier shells still use the old database under
+`~/Library/Caches/build-slot`. Both versions take the old slot locks. Restart
+terminals and agents after activation so all jobs appear in the same queue. It
+never logs command arguments. Run `python3 -B pkgs/pog-scripts/test_queue.py` to
+test scheduling.
 
 On macOS, Codex keeps Google Sheets, Obsidian, Playwright, SQLite and stock
 images configured but disabled by default. Enable only the servers needed for a
@@ -197,6 +201,11 @@ work from different Macs.
 
 Once the work is merged, run `agent-work finish` inside the worktree. Then fetch
 and run `wt remove my-task` from the main checkout. It keeps the branch.
+
+For a batch, use `agent-work cleanup` from the main checkout after fetching. It
+previews finished worktrees under `~/Developer/agent-work/<repo>` and reports
+why it keeps others. Run `agent-work cleanup --apply` to remove the eligible
+ones through Worktrunk. It keeps the branches.
 
 Before each removal Worktrunk runs `agent-work check`, which keeps a worktree
 that is not marked finished, changed since, is not in `origin/main`, is in use,
