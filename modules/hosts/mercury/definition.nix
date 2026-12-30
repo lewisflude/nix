@@ -42,7 +42,6 @@ in
         darwin.zed
         darwin.jupiter-music
         darwin.musicProduction
-        darwin.vrchatCreation
         darwin.organize
         darwin.githubRunners
       ];
@@ -81,7 +80,6 @@ in
             homeManager.helix
             homeManager.claudeCode
             homeManager.codex
-            homeManager.antigravityCli
             homeManager.iaGet
             homeManager.yazi
             homeManager.nicotinePlus

@@ -30,9 +30,7 @@
 
         # Database clients
         pkgs.pgcli
-
-        # AI-assisted editors
-        pkgs.cursor-cli
-      ];
+      ]
+      ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.cursor-cli ];
     };
 }

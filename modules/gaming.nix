@@ -110,7 +110,6 @@ in
   flake.modules.darwin.gaming = _: {
     homebrew.casks = [
       "moonlight"
-      "obs@beta"
       "steam"
     ];
   };
